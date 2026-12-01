@@ -88,6 +88,16 @@ struct ReminderView: View {
                             ))
                         }
 
+                        ResourceStrip()
+                            .padding(.bottom, 10)
+                            .offset(DisplayProtection.offset(
+                                at: context.date,
+                                canvasSize: proxy.size,
+                                seed: protectionSeed + 53,
+                                reduceMotion: reduceMotion,
+                                amplitudeScale: 0.18
+                            ))
+
                         Label("Display protection active  •  Press Esc to return", systemImage: "shield.lefthalf.filled")
                             .font(.caption)
                             .foregroundColor(.white.opacity(0.42))

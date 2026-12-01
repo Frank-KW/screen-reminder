@@ -35,6 +35,11 @@
 		C1A0000000000000000000AC /* BackupController.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0000000000000000000BC /* BackupController.swift */; };
 		C1A0000000000000000000AD /* EventTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0000000000000000000BD /* EventTests.swift */; };
 		C1A0000000000000000000AE /* BackupTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A0000000000000000000BE /* BackupTests.swift */; };
+		FB1B00000000000000000004 /* ResourceSamplerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA1A00000000000000000004 /* ResourceSamplerTests.swift */; };
+		FB1B00000000000000000000 /* ResourceSampler.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA1A00000000000000000000 /* ResourceSampler.swift */; };
+		FB1B00000000000000000001 /* CPUTemperatureReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA1A00000000000000000001 /* CPUTemperatureReader.swift */; };
+		FB1B00000000000000000002 /* ResourceStrip.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA1A00000000000000000002 /* ResourceStrip.swift */; };
+		FB1B00000000000000000003 /* AirStats-LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = FA1A00000000000000000003 /* AirStats-LICENSE.txt */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -79,6 +84,11 @@
 		C1A0000000000000000000BC /* BackupController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReminderApp/Views/BackupController.swift; sourceTree = "<group>"; };
 		C1A0000000000000000000BD /* EventTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReminderAppTests/EventTests.swift; sourceTree = "<group>"; };
 		C1A0000000000000000000BE /* BackupTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReminderAppTests/BackupTests.swift; sourceTree = "<group>"; };
+		FA1A00000000000000000004 /* ResourceSamplerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReminderAppTests/ResourceSamplerTests.swift; sourceTree = "<group>"; };
+		FA1A00000000000000000000 /* ResourceSampler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ReminderApp/Monitoring/ResourceSampler.swift"; sourceTree = "<group>"; };
+		FA1A00000000000000000001 /* CPUTemperatureReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ReminderApp/Monitoring/CPUTemperatureReader.swift"; sourceTree = "<group>"; };
+		FA1A00000000000000000002 /* ResourceStrip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ReminderApp/Views/ResourceStrip.swift"; sourceTree = "<group>"; };
+		FA1A00000000000000000003 /* AirStats-LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "ReminderApp/Monitoring/AirStats-LICENSE.txt"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -112,6 +122,10 @@
 		2FBCC2BCA36A41899AE4BBE8 /* Sources */ = {
 			isa = PBXGroup;
 			children = (
+				FA1A00000000000000000000 /* ResourceSampler.swift */,
+				FA1A00000000000000000001 /* CPUTemperatureReader.swift */,
+				FA1A00000000000000000002 /* ResourceStrip.swift */,
+				FA1A00000000000000000003 /* AirStats-LICENSE.txt */,
 				F3812B39CCDC4D06984DDCBD /* ReminderApp.swift */,
 				107D6A454A50419EBC4A7F86 /* ContentView.swift */,
 				066EF90E0056448F871B27B4 /* ReminderView.swift */,
@@ -147,6 +161,7 @@
 				C1A0000000000000000000B4 /* WorldClockTests.swift */,
 				C1A0000000000000000000BD /* EventTests.swift */,
 				C1A0000000000000000000BE /* BackupTests.swift */,
+				FA1A00000000000000000004 /* ResourceSamplerTests.swift */,
 			);
 			path = Tests;
 			sourceTree = "<group>";
@@ -227,6 +242,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				FB1B00000000000000000003 /* AirStats-LICENSE.txt in Resources */,
 				A1C0A001B002C003D004E005 /* Assets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -245,6 +261,9 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				FB1B00000000000000000000 /* ResourceSampler.swift in Sources */,
+				FB1B00000000000000000001 /* CPUTemperatureReader.swift in Sources */,
+				FB1B00000000000000000002 /* ResourceStrip.swift in Sources */,
 				2A6F3EAD93E84121867CD26C /* ReminderApp.swift in Sources */,
 				572A79BC7C164641A2F80300 /* ContentView.swift in Sources */,
 				BCC53CDB51274F0396F35F3A /* ReminderView.swift in Sources */,
@@ -280,6 +299,7 @@
 				C1A0000000000000000000A4 /* WorldClockTests.swift in Sources */,
 				C1A0000000000000000000AD /* EventTests.swift in Sources */,
 				C1A0000000000000000000AE /* BackupTests.swift in Sources */,
+				FB1B00000000000000000004 /* ResourceSamplerTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

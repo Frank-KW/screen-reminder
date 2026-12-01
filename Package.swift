@@ -10,7 +10,8 @@ let package = Package(
     targets: [
         .executableTarget(
             name: "ReminderApp",
-            path: "Sources/ReminderApp"
+            path: "Sources/ReminderApp",
+            resources: [.copy("Monitoring/AirStats-LICENSE.txt")]
         ),
         .testTarget(
             name: "ReminderAppTests",
