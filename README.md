@@ -7,7 +7,7 @@ A Mac app that fills the screen with what you should be doing right now.
 - Add up to 8 **world clocks** (⇧⌘K). They sit along the bottom of the display, like the Mac and iPhone world clock widget.
 - Add one-off **events** (⇧⌘E): pick a day on a calendar, a start and end time, and up to 5 notifications (at the time, or minutes, hours, days or weeks before). macOS pops them up even when the app is closed. If you turn notifications off, the app shows them itself while it is open.
 - **Back up** everything to one file (File → Export Backup…, ⇧⌘B) and **restore** it later (File → Restore from Backup…, ⌥⇧⌘B). You can restore events only, or everything. Before a restore, the app saves your current data in `~/Library/Application Support/Reminder/Backups`.
-- The full-screen display shows live CPU, memory, GPU, network, disk, power and thermal readings. It samples every three seconds while open. Unsupported readings appear as a dash. The monitor adapts code from [AirStats](https://github.com/byrencheema/airstats/tree/ae5b123899aafbc93ad9c7bdc05cc5656a65fc27).
+- The full-screen display shows live CPU, memory, GPU, power and thermal readings. It samples every three seconds while open. Unsupported readings appear as a dash. The monitor adapts code from [AirStats](https://github.com/byrencheema/airstats/tree/ae5b123899aafbc93ad9c7bdc05cc5656a65fc27).
 - The display drifts slowly so nothing burns into the screen.
 
 Needs macOS 13 Ventura or later.
@@ -18,7 +18,7 @@ Needs macOS 13 Ventura or later.
 2. Double-click the zip. Drag **Screen Reminder** into **Applications**.
 3. Open it.
 
-**Versions 1.0.0 through 1.0.3 use ad-hoc signing.** If macOS says it "could not verify" the app, follow these steps on first launch:
+**Versions 1.0.0 through 1.0.4 use ad-hoc signing.** If macOS says it "could not verify" the app, follow these steps on first launch:
 
 1. Click **Done** on the warning.
 2. Open **System Settings → Privacy & Security** and scroll down.
