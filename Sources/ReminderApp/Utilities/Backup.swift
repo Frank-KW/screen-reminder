@@ -3,11 +3,11 @@ import Foundation
 /// Everything the app saves, in one JSON file the user can keep and bring back.
 struct BackupFile: Codable, Equatable {
     static let formatName = "ScreenReminderBackup"
-    static let currentVersion = 1
+    static let currentVersion = 2
     static let fileExtension = "json"
 
     var format: String = formatName
-    var version: Int = currentVersion
+    var version: Int
     var exportedAt: Date
     var events: [EventItem]
     var tasks: [TaskItem]
@@ -26,6 +26,9 @@ struct BackupFile: Codable, Equatable {
         showsWorldClocks: Bool = true,
         photos: [String: Data] = [:]
     ) {
+        // Keep local-only backups readable by older releases. A named clock changes
+        // schedule meaning and requires a release that can restore it.
+        version = events.contains { $0.clock != nil } || tasks.contains { $0.clock != nil } ? Self.currentVersion : 1
         self.exportedAt = exportedAt
         self.events = events
         self.tasks = tasks

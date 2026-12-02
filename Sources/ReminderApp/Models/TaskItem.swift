@@ -9,6 +9,7 @@ struct TaskItem: Identifiable, Codable, Equatable {
     var createdAt: TimeInterval
     var imageFilename: String?
     var timeBlock: TimeBlock?
+    var clock: ScheduleClock?
 
     init(
         id: UUID = UUID(),
@@ -18,7 +19,8 @@ struct TaskItem: Identifiable, Codable, Equatable {
         repeatDays: [Int] = [],
         createdAt: TimeInterval = Date().timeIntervalSince1970,
         imageFilename: String? = nil,
-        timeBlock: TimeBlock? = nil
+        timeBlock: TimeBlock? = nil,
+        clock: ScheduleClock? = nil
     ) {
         self.id = id
         self.title = title
@@ -28,6 +30,7 @@ struct TaskItem: Identifiable, Codable, Equatable {
         self.createdAt = createdAt
         self.imageFilename = imageFilename
         self.timeBlock = timeBlock
+        self.clock = clock
     }
 
     var timeRangeText: String {
@@ -42,12 +45,19 @@ struct TaskItem: Identifiable, Codable, Equatable {
         return "\(timeBlock.displayName) · \(timeRangeText)"
     }
 
+    var clockLabel: String { ScheduleClock.label(for: clock) }
+
+    func clockSeconds(at date: Date) -> Int {
+        TimeUtils.secondsSinceMidnight(for: date, calendar: ScheduleClock.calendar(for: clock))
+    }
+
     func isActive(at date: Date = Date()) -> Bool {
         TimeUtils.matchesSchedule(
             startSeconds: startSeconds,
             endSeconds: endSeconds,
             repeatDays: repeatDays,
-            at: date
+            at: date,
+            calendar: ScheduleClock.calendar(for: clock)
         )
     }
 

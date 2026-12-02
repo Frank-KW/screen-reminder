@@ -58,19 +58,20 @@ final class EventStore: ObservableObject {
     // MARK: Changes
 
     @discardableResult
-    func add(title: String, start: Date, end: Date, alertMinutes: [Int], notes: String) -> Bool {
+    func add(title: String, start: Date, end: Date, alertMinutes: [Int], notes: String, clock: ScheduleClock? = nil) -> Bool {
         let event = EventItem(
             title: Self.cleanTitle(title),
             startDate: start,
             endDate: end,
             alertMinutes: alertMinutes,
-            notes: notes.trimmingCharacters(in: .whitespacesAndNewlines)
+            notes: notes.trimmingCharacters(in: .whitespacesAndNewlines),
+            clock: clock
         )
         return commit(events + [event], asksPermission: !event.alertMinutes.isEmpty)
     }
 
     @discardableResult
-    func update(_ id: UUID, title: String, start: Date, end: Date, alertMinutes: [Int], notes: String) -> Bool {
+    func update(_ id: UUID, title: String, start: Date, end: Date, alertMinutes: [Int], notes: String, clock: ScheduleClock? = nil) -> Bool {
         guard let index = events.firstIndex(where: { $0.id == id }) else {
             storageWarning = "That event is no longer in your list."
             return false
@@ -83,7 +84,8 @@ final class EventStore: ObservableObject {
             endDate: end,
             alertMinutes: alertMinutes,
             notes: notes.trimmingCharacters(in: .whitespacesAndNewlines),
-            createdAt: events[index].createdAt
+            createdAt: events[index].createdAt,
+            clock: clock
         )
         return commit(next, asksPermission: !next[index].alertMinutes.isEmpty)
     }
@@ -103,7 +105,8 @@ final class EventStore: ObservableObject {
                 endDate: $0.endDate,
                 alertMinutes: $0.alertMinutes,
                 notes: $0.notes,
-                createdAt: $0.createdAt
+                createdAt: $0.createdAt,
+                clock: $0.clock
             )
         }
         return commit(cleaned, asksPermission: cleaned.contains { !$0.alertMinutes.isEmpty })

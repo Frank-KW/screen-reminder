@@ -10,9 +10,10 @@ struct EventsManagerView: View {
 
     @State private var editingID: UUID?
     @State private var title = ""
-    @State private var day = Date()
+    @State private var day = EventsManagerView.nextHour()
     @State private var startTime = EventsManagerView.nextHour()
     @State private var endTime = EventsManagerView.nextHour().addingTimeInterval(3_600)
+    @State private var clock: ScheduleClock?
     @State private var alerts: [Int] = [10]
     @State private var notes = ""
     @State private var customCount = 1
@@ -120,11 +121,13 @@ struct EventsManagerView: View {
 
             HStack(alignment: .top, spacing: 20) {
                 field("DATE") {
-                    MonthCalendar(selection: $day)
+                    MonthCalendar(selection: $day, today: EventFormat.formDate(Date(), in: ScheduleClock.calendar(for: clock)))
                         .frame(width: 300)
                 }
 
                 VStack(alignment: .leading, spacing: 16) {
+                    ScheduleClockPicker(selection: $clock)
+
                     field("STARTS") {
                         DatePicker("Starts", selection: $startTime, displayedComponents: .hourAndMinute)
                             .labelsHidden()
@@ -148,6 +151,8 @@ struct EventsManagerView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .environment(\.calendar, TimeUtils.formCalendar)
+            .environment(\.timeZone, TimeUtils.formCalendar.timeZone)
 
             field("NOTES") {
                 TextEditor(text: $notes)
@@ -263,12 +268,14 @@ struct EventsManagerView: View {
 
     // MARK: Logic
 
-    private var startDate: Date { EventFormat.combine(day: day, time: startTime) }
-    private var endDate: Date { EventFormat.endDate(start: startDate, endTime: endTime) }
+    private var schedule: (start: Date, end: Date)? {
+        EventFormat.schedule(day: day, startTime: startTime, endTime: endTime, clock: clock,
+                             preserving: editingID.flatMap { eventStore.event(withID: $0) })
+    }
 
     private var whenSummary: String {
-        let preview = EventItem(title: "", startDate: startDate, endDate: endDate)
-        return "\(EventFormat.dayText(startDate)) · \(EventFormat.timeRangeText(preview))"
+        guard let schedule else { return "Check the start and end times" }
+        return EventItem(title: "", startDate: schedule.start, endDate: schedule.end, clock: clock).scheduleText
     }
 
     private func alertChoices(including value: Int) -> [Int] {
@@ -287,11 +294,17 @@ struct EventsManagerView: View {
             isTitleFocused = true
             return
         }
+        guard let schedule else {
+            message = "Choose a start and end time that exist on this date in the selected clock."
+            return
+        }
         let didSave: Bool
         if let editingID {
-            didSave = eventStore.update(editingID, title: trimmed, start: startDate, end: endDate, alertMinutes: alerts, notes: notes)
+            didSave = eventStore.update(editingID, title: trimmed, start: schedule.start, end: schedule.end,
+                                        alertMinutes: alerts, notes: notes, clock: clock)
         } else {
-            didSave = eventStore.add(title: trimmed, start: startDate, end: endDate, alertMinutes: alerts, notes: notes)
+            didSave = eventStore.add(title: trimmed, start: schedule.start, end: schedule.end,
+                                     alertMinutes: alerts, notes: notes, clock: clock)
         }
         guard didSave else {
             message = eventStore.storageWarning ?? "The event could not be saved."
@@ -303,9 +316,10 @@ struct EventsManagerView: View {
     private func beginEditing(_ event: EventItem) {
         editingID = event.id
         title = event.title
-        day = event.startDate
-        startTime = event.startDate
-        endTime = event.endDate
+        clock = event.clock
+        startTime = EventFormat.formDate(event.startDate, in: event.calendar)
+        day = startTime
+        endTime = EventFormat.formDate(event.endDate, in: event.calendar)
         alerts = event.alertMinutes
         notes = event.notes
         showsCustom = false
@@ -315,9 +329,11 @@ struct EventsManagerView: View {
     private func resetForm() {
         editingID = nil
         title = ""
-        day = Date()
-        startTime = Self.nextHour()
-        endTime = Self.nextHour().addingTimeInterval(3_600)
+        clock = nil
+        let start = Self.nextHour()
+        day = start
+        startTime = start
+        endTime = start.addingTimeInterval(3_600)
         alerts = [10]
         notes = ""
         showsCustom = false
@@ -328,30 +344,31 @@ struct EventsManagerView: View {
     static func nextHour(after now: Date = Date()) -> Date {
         let calendar = Calendar.current
         let hourStart = calendar.dateInterval(of: .hour, for: now)?.start ?? now
-        return hourStart.addingTimeInterval(3_600)
+        return EventFormat.formDate(hourStart.addingTimeInterval(3_600), in: calendar)
     }
 }
 
 /// A month grid for picking a day. Drawn by hand so it can be big; the system one has a fixed size.
 struct MonthCalendar: View {
     @Binding var selection: Date
+    let today: Date
     @State private var shownMonth = Date()
 
-    private let calendar = Calendar.current
+    private let calendar = TimeUtils.formCalendar
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 2), count: 7)
 
     var body: some View {
         VStack(spacing: 10) {
             HStack {
-                Text(shownMonth.formatted(.dateTime.month(.wide).year()))
+                Text(shownMonth.formatted(dateStyle.month(.wide).year()))
                     .font(.title3.bold())
                 Spacer()
                 Button { moveMonth(-1) } label: { Image(systemName: "chevron.left") }
                     .help("Previous month")
                     .accessibilityLabel("Previous month")
                 Button("Today") {
-                    selection = combineKeepingTime(Date())
-                    shownMonth = Date()
+                    selection = today
+                    shownMonth = today
                 }
                 Button { moveMonth(1) } label: { Image(systemName: "chevron.right") }
                     .help("Next month")
@@ -386,10 +403,10 @@ struct MonthCalendar: View {
     private func dayCell(_ day: Date) -> some View {
         let inMonth = calendar.isDate(day, equalTo: shownMonth, toGranularity: .month)
         let isSelected = calendar.isDate(day, inSameDayAs: selection)
-        let isToday = calendar.isDateInToday(day)
+        let isToday = calendar.isDate(day, inSameDayAs: today)
 
         return Button {
-            selection = combineKeepingTime(day)
+            selection = day
         } label: {
             Text("\(calendar.component(.day, from: day))")
                 .font(.system(size: 15, weight: isToday || isSelected ? .bold : .regular))
@@ -400,7 +417,7 @@ struct MonthCalendar: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(day.formatted(date: .complete, time: .omitted))
+        .accessibilityLabel(day.formatted(dateStyle.weekday(.wide).day().month(.wide).year()))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
@@ -426,8 +443,11 @@ struct MonthCalendar: View {
         }
     }
 
-    private func combineKeepingTime(_ day: Date) -> Date {
-        EventFormat.combine(day: day, time: selection, calendar: calendar)
+    private var dateStyle: Date.FormatStyle {
+        var style = Date.FormatStyle()
+        style.calendar = calendar
+        style.timeZone = calendar.timeZone
+        return style
     }
 }
 
@@ -448,7 +468,7 @@ private struct EventRow: View {
                         .background(Color.green.opacity(0.12), in: Capsule())
                 }
             }
-            Text("\(EventFormat.dayText(event.startDate)) · \(EventFormat.timeRangeText(event))")
+            Text(event.scheduleText)
                 .font(.caption)
                 .foregroundColor(.secondary)
             if !event.alertMinutes.isEmpty {

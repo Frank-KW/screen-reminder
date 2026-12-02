@@ -49,9 +49,12 @@ final class BackupTests: XCTestCase {
 
     private func fill(_ service: BackupService) throws {
         let start = Date(timeIntervalSince1970: 1_800_000_000)
-        service.events.add(title: "Dentist", start: start, end: start.addingTimeInterval(3_600), alertMinutes: [0, 30], notes: "Bring card")
+        let clock = ScheduleClock(cityName: "Tokyo", timeZoneID: "Asia/Tokyo")
+        service.events.add(title: "Dentist", start: start, end: start.addingTimeInterval(3_600),
+                           alertMinutes: [0, 30], notes: "Bring card", clock: clock)
         try service.images.restoreImage(pngData(), named: "photo.png")
-        service.tasks.replaceAll(with: [TaskItem(title: "Focus", startSeconds: 9 * 3_600, endSeconds: 12 * 3_600, repeatDays: [2, 3], imageFilename: "photo.png")])
+        service.tasks.replaceAll(with: [TaskItem(title: "Focus", startSeconds: 9 * 3_600, endSeconds: 12 * 3_600,
+                                               repeatDays: [2, 3], imageFilename: "photo.png", clock: clock)])
         service.timeBlocks.update(TimeBlockRange(startHour: 7, endHour: 8), for: .earlyMorning)
         service.worldClocks.add(cityName: "Tokyo", timeZoneID: "Asia/Tokyo")
         service.worldClocks.setShowsInDisplay(false)
@@ -62,6 +65,7 @@ final class BackupTests: XCTestCase {
         try fill(source)
         let data = try BackupCodec.encode(source.makeBackup())
         let file = try BackupCodec.decode(data)
+        XCTAssertEqual(file.version, 2)
         XCTAssertEqual(file.summary, "1 event, 1 reminder, 1 world clock, 1 photo")
 
         let target = makeService(prefix: "b.")
@@ -74,6 +78,11 @@ final class BackupTests: XCTestCase {
         XCTAssertEqual(target.worldClocks.clocks, source.worldClocks.clocks)
         XCTAssertFalse(target.worldClocks.showsInDisplay)
         XCTAssertNotNil(target.images.imageData(named: "photo.png"))
+
+        let restoredClock = try XCTUnwrap(target.worldClocks.clocks.first)
+        target.worldClocks.delete(restoredClock.id)
+        XCTAssertEqual(target.events.events.first?.clock?.cityName, "Tokyo")
+        XCTAssertEqual(target.tasks.tasks.first?.clockLabel, "Tokyo time")
     }
 
     func testEventsOnlyLeavesTheRestAlone() throws {
@@ -130,7 +139,10 @@ final class BackupTests: XCTestCase {
         """
         let file = try BackupCodec.decode(Data(json.utf8))
         XCTAssertEqual(file.events.count, 1)
+        XCTAssertNil(file.events.first?.clock)
         XCTAssertTrue(file.tasks.isEmpty)
+        let localOnly = BackupFile(exportedAt: file.exportedAt, events: file.events)
+        XCTAssertEqual(localOnly.version, 1)
     }
 
     func testSafetyCopyIsWritten() throws {

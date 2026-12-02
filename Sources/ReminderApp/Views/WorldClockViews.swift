@@ -65,7 +65,7 @@ struct AnalogClockFace: View {
 
 // MARK: - Full-screen strip
 
-/// One city on the full-screen display: face, city name, and "Tomorrow, +8 hrs".
+/// One city on the reminder display: face, city name, and "Tomorrow, +8 hrs".
 struct WorldClockTile: View {
     let clock: WorldClock
     let date: Date
@@ -105,7 +105,7 @@ struct WorldClockTile: View {
     }
 }
 
-/// A row of city clocks sized to fit the screen.
+/// A row of city clocks sized to fit the display.
 struct WorldClockStrip: View {
     let clocks: [WorldClock]
     let date: Date
@@ -133,6 +133,36 @@ struct WorldClockStrip: View {
 // MARK: - Manage cities
 
 /// Sheet where the user adds, edits, reorders, and removes cities.
+struct ScheduleClockPicker: View {
+    @EnvironmentObject private var store: WorldClockStore
+    @Binding var selection: ScheduleClock?
+
+    private var choices: [ScheduleClock] {
+        var clocks: [ScheduleClock] = []
+        for clock in store.clocks {
+            let choice = ScheduleClock(cityName: clock.cityName, timeZoneID: clock.timeZoneID)
+            if !clocks.contains(choice) { clocks.append(choice) }
+        }
+        if let selection, !clocks.contains(selection) { clocks.append(selection) }
+        return clocks
+    }
+
+    var body: some View {
+        let clocks = choices
+        Picker("Clock", selection: $selection) {
+            Text(ScheduleClock.label(for: nil)).tag(nil as ScheduleClock?)
+            ForEach(clocks, id: \.self) { clock in
+                let label = ScheduleClock.label(for: clock)
+                let sameName = clocks.contains { $0 != clock && $0.cityName == clock.cityName }
+                Text(sameName ? "\(label) · \(clock.timeZoneID)" : label)
+                    .tag(Optional(clock))
+            }
+        }
+        .pickerStyle(.menu)
+        .controlSize(.large)
+    }
+}
+
 struct WorldClocksManagerView: View {
     @EnvironmentObject private var store: WorldClockStore
     @Environment(\.dismiss) private var dismiss
@@ -183,12 +213,12 @@ struct WorldClocksManagerView: View {
             VStack(alignment: .leading, spacing: 5) {
                 Text("World Clocks")
                     .font(.title2.bold())
-                Text("Cities shown along the bottom of the full-screen display. Up to \(WorldClockStore.maxClocks).")
+                Text("Cities shown along the bottom of the reminder display. Up to \(WorldClockStore.maxClocks).")
                     .font(.callout)
                     .foregroundColor(.secondary)
             }
 
-            Toggle("Show clocks on the full-screen display", isOn: Binding(
+            Toggle("Show clocks on the reminder display", isOn: Binding(
                 get: { store.showsInDisplay },
                 set: { store.setShowsInDisplay($0) }
             ))

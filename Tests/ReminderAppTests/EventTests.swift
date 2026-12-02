@@ -70,6 +70,54 @@ final class EventTests: XCTestCase {
         XCTAssertEqual(EventFormat.timeRangeText(event, calendar: calendar), "23:30 → 01:00 (+1 day)")
     }
 
+    func testSelectedClockSetsEventDateAndAlertInstant() throws {
+        let iso = ISO8601DateFormatter()
+        let clock = ScheduleClock(cityName: "Singapore", timeZoneID: "Asia/Singapore")
+        let day = try XCTUnwrap(iso.date(from: "2026-11-20T00:00:00Z"))
+        let schedule = try XCTUnwrap(EventFormat.schedule(
+            day: day, startTime: day.addingTimeInterval(1_800), endTime: day.addingTimeInterval(7_200), clock: clock
+        ))
+        XCTAssertEqual(iso.string(from: schedule.start), "2026-11-19T16:30:00Z")
+        XCTAssertEqual(iso.string(from: schedule.end), "2026-11-19T18:00:00Z")
+
+        let store = makeStore(FakeNotifier(), now: day)
+        XCTAssertTrue(store.add(title: "Call", start: schedule.start, end: schedule.end,
+                                alertMinutes: [30], notes: "", clock: clock))
+        let event = try XCTUnwrap(makeStore(FakeNotifier(), now: day).events.first)
+        XCTAssertEqual(event.clock, clock)
+        XCTAssertTrue(event.scheduleText.hasSuffix("00:30 → 02:00 · Singapore time"))
+        XCTAssertEqual(event.calendar.component(.day, from: event.startDate), 20)
+
+        let alert = try XCTUnwrap(EventAlertPlanner.upcomingAlerts(for: [event], after: day.addingTimeInterval(-86_400)).first)
+        XCTAssertEqual(alert.body, "Starts in 30 minutes · 00:30 · Singapore time")
+        XCTAssertEqual(iso.string(from: alert.fireDate), "2026-11-19T16:00:00Z")
+        XCTAssertEqual(alert.notificationDateComponents.date, alert.fireDate)
+        XCTAssertEqual(alert.notificationDateComponents.timeZone, .gmt)
+    }
+
+    func testEventEditorRejectsSkippedTimeAndPreservesSecondRepeatedHour() throws {
+        let iso = ISO8601DateFormatter()
+        let clock = ScheduleClock(cityName: "London", timeZoneID: "Europe/London")
+        let skipped = try XCTUnwrap(iso.date(from: "2027-03-28T01:30:00Z"))
+        XCTAssertNil(EventFormat.schedule(day: skipped, startTime: skipped,
+                                          endTime: skipped.addingTimeInterval(3_600), clock: clock))
+
+        let secondStart = try XCTUnwrap(iso.date(from: "2026-10-25T01:30:00Z"))
+        let existing = EventItem(title: "Late call", startDate: secondStart,
+                                 endDate: secondStart.addingTimeInterval(1_200), clock: clock)
+        let start = EventFormat.formDate(existing.startDate, in: existing.calendar)
+        let end = EventFormat.formDate(existing.endDate, in: existing.calendar)
+        let unchanged = try XCTUnwrap(EventFormat.schedule(day: start, startTime: start, endTime: end,
+                                                         clock: clock, preserving: existing))
+        XCTAssertEqual(unchanged.start, existing.startDate)
+        XCTAssertEqual(unchanged.end, existing.endDate)
+
+        let changedEnd = try XCTUnwrap(EventFormat.schedule(day: start, startTime: start, endTime: end.addingTimeInterval(-300),
+                                                          clock: clock, preserving: existing))
+        XCTAssertEqual(changedEnd.start, existing.startDate)
+        XCTAssertEqual(iso.string(from: changedEnd.end), "2026-10-25T01:45:00Z")
+    }
+
     // MARK: Planner
 
     func testPlannerKeepsOnlyFutureAlertsSoonestFirst() {

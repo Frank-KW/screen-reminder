@@ -30,11 +30,13 @@ final class TaskStore: ObservableObject {
         end: Date,
         repeatDays: Set<Int>,
         imageFilename: String? = nil,
-        timeBlock: TimeBlock? = nil
+        timeBlock: TimeBlock? = nil,
+        clock: ScheduleClock? = nil,
+        inputCalendar: Calendar = .current
     ) -> Bool {
         let previousTasks = tasks
-        let startSeconds = TimeUtils.secondsSinceMidnight(for: start)
-        let endSeconds = TimeUtils.secondsSinceMidnight(for: end)
+        let startSeconds = TimeUtils.secondsSinceMidnight(for: start, calendar: inputCalendar)
+        let endSeconds = TimeUtils.secondsSinceMidnight(for: end, calendar: inputCalendar)
         let normalizedDays = repeatDays.sorted()
         let newTask = TaskItem(
             title: title,
@@ -42,7 +44,8 @@ final class TaskStore: ObservableObject {
             endSeconds: endSeconds,
             repeatDays: normalizedDays,
             imageFilename: imageFilename,
-            timeBlock: timeBlock
+            timeBlock: timeBlock,
+            clock: clock
         )
         tasks.append(newTask)
         sortTasks()
@@ -61,7 +64,9 @@ final class TaskStore: ObservableObject {
         end: Date,
         repeatDays: Set<Int>,
         imageFilename: String?,
-        timeBlock: TimeBlock? = nil
+        timeBlock: TimeBlock? = nil,
+        clock: ScheduleClock? = nil,
+        inputCalendar: Calendar = .current
     ) -> Bool {
         guard let index = tasks.firstIndex(where: { $0.id == task.id }) else {
             storageWarning = "That reminder is no longer in your schedule."
@@ -71,11 +76,12 @@ final class TaskStore: ObservableObject {
         let previousTasks = tasks
         let previousImageFilename = tasks[index].imageFilename
         tasks[index].title = title
-        tasks[index].startSeconds = TimeUtils.secondsSinceMidnight(for: start)
-        tasks[index].endSeconds = TimeUtils.secondsSinceMidnight(for: end)
+        tasks[index].startSeconds = TimeUtils.secondsSinceMidnight(for: start, calendar: inputCalendar)
+        tasks[index].endSeconds = TimeUtils.secondsSinceMidnight(for: end, calendar: inputCalendar)
         tasks[index].repeatDays = repeatDays.sorted()
         tasks[index].imageFilename = imageFilename
         tasks[index].timeBlock = timeBlock
+        tasks[index].clock = clock
         sortTasks()
 
         guard save() else {
@@ -133,14 +139,13 @@ final class TaskStore: ObservableObject {
     }
 
     func activeTask(at date: Date = Date()) -> TaskItem? {
-        let nowSeconds = TimeUtils.secondsSinceMidnight(for: date)
         var bestTask: TaskItem?
         var shortestElapsed = Int.max
 
         for task in tasks where task.isActive(at: date) {
             let elapsed = TimeUtils.elapsedSinceStart(
                 startSeconds: task.startSeconds,
-                nowSeconds: nowSeconds
+                nowSeconds: task.clockSeconds(at: date)
             )
             if elapsed < shortestElapsed || (elapsed == shortestElapsed && task.createdAt > (bestTask?.createdAt ?? 0)) {
                 bestTask = task

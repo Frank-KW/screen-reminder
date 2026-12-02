@@ -150,9 +150,9 @@ struct ReminderView: View {
     }
 
     private func focusToolbar(date: Date) -> some View {
-        HStack(alignment: .top) {
+        HStack {
             Button(action: onExit) {
-                Label("Exit Focus Display", systemImage: "xmark")
+                Label("Back to Schedule", systemImage: "chevron.left")
                     .font(.callout.weight(.semibold))
                     .padding(.horizontal, 4)
             }
@@ -160,19 +160,16 @@ struct ReminderView: View {
             .controlSize(.large)
             .tint(.white)
             .keyboardShortcut(.escape, modifiers: [])
-            .help("Return to your reminder list (Esc)")
+            .help("Return to your schedule (Esc)")
 
             Spacer()
 
-            VStack(alignment: .trailing, spacing: 3) {
-                Text(date.formatted(date: .omitted, time: .shortened))
-                    .font(.system(size: 28, weight: .semibold, design: .rounded))
-                    .monospacedDigit()
-                Text(date.formatted(.dateTime.weekday(.wide).month(.wide).day()))
-                    .font(.callout)
-                    .foregroundColor(.white.opacity(0.56))
-            }
-            .foregroundColor(.white)
+            Text(date.formatted(.dateTime.weekday(.wide).month(.wide).day()))
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 14)
+                .frame(minHeight: 28)
+                .background(.black.opacity(0.35), in: Capsule())
         }
     }
 
@@ -183,7 +180,7 @@ struct ReminderView: View {
         availableSize: CGSize,
         usesPhotoBackground: Bool
     ) -> some View {
-        let nowSeconds = TimeUtils.secondsSinceMidnight(for: date)
+        let nowSeconds = task.clockSeconds(at: date)
         let progress = TimeUtils.progress(
             startSeconds: task.startSeconds,
             endSeconds: task.endSeconds,
@@ -223,7 +220,7 @@ struct ReminderView: View {
                 .shadow(color: .black.opacity(usesPhotoBackground ? 0.48 : 0), radius: 16, y: 5)
 
             HStack(spacing: 10) {
-                metadataPill(task.timeRangeText, systemImage: "clock")
+                metadataPill("\(task.timeRangeText) · \(task.clockLabel)", systemImage: "clock")
                 metadataPill(task.repeatSummary, systemImage: "repeat")
             }
 
@@ -259,7 +256,7 @@ struct ReminderView: View {
         }
         .padding(.horizontal, usesPhotoBackground ? 58 : 40)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("Active task: \(task.title), \(task.timeRangeText), \(task.repeatSummary)")
+        .accessibilityLabel("Active task: \(task.title), \(task.timeRangeText), \(task.clockLabel), \(task.repeatSummary)")
     }
 
     private func clearScheduleContent(accent: Color) -> some View {

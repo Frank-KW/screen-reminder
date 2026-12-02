@@ -50,11 +50,7 @@ final class EventNotifier: NSObject, EventNotifying, UNUserNotificationCenterDel
                 content.body = alert.body
                 content.sound = .default
 
-                let parts = Calendar.current.dateComponents(
-                    [.year, .month, .day, .hour, .minute, .second],
-                    from: alert.fireDate
-                )
-                let trigger = UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)
+                let trigger = UNCalendarNotificationTrigger(dateMatching: alert.notificationDateComponents, repeats: false)
                 center.add(UNNotificationRequest(identifier: alert.id, content: content, trigger: trigger))
             }
         }

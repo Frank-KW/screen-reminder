@@ -15,52 +15,44 @@ struct ContentView: View {
 
     @State private var title = ""
     @State private var selectedTimeBlock: TimeBlock = .morningWorkBlock
-    @State private var startTime = TimeUtils.date(from: 9 * 3_600)
-    @State private var endTime = TimeUtils.date(from: 12 * 3_600)
+    @State private var startTime = TimeUtils.date(from: 9 * 3_600, calendar: TimeUtils.formCalendar)
+    @State private var endTime = TimeUtils.date(from: 12 * 3_600, calendar: TimeUtils.formCalendar)
+    @State private var clock: ScheduleClock?
     @State private var hasAppliedInitialTimeBlock = false
     @State private var repeatDays: Set<Int> = []
     @State private var selectedImageURL: URL?
     @State private var selectedImagePreview: NSImage?
     @State private var retainedImageFilename: String?
     @State private var editingTaskID: UUID?
-    @State private var showReminder = false
+    @State private var showsDisplay = false
     @State private var window: NSWindow?
     @State private var validationMessage: String?
     @FocusState private var isTitleFocused: Bool
 
     var body: some View {
         ZStack {
-            if showReminder {
-                ReminderView(store: store) {
-                    showReminder = false
-                }
-                .transition(.opacity)
+            if showsDisplay {
+                ReminderView(store: store, onExit: showSchedule)
+                    .transition(.opacity)
             } else {
                 dashboard
                     .transition(.opacity)
             }
         }
         .frame(minWidth: 960, minHeight: 640)
-        .animation(.easeInOut(duration: 0.25), value: showReminder)
+        .animation(.easeInOut(duration: 0.25), value: showsDisplay)
         .background(WindowAccessor { window in
             guard self.window !== window else { return }
             self.window = window
             self.window?.titleVisibility = .hidden
             self.window?.titlebarAppearsTransparent = true
         })
-        .onChange(of: showReminder) { isShowingReminder in
-            updateFullScreen(isShowingReminder)
-        }
         .onAppear {
             guard !hasAppliedInitialTimeBlock else { return }
             hasAppliedInitialTimeBlock = true
             applyPreset(for: selectedTimeBlock)
         }
-        .onExitCommand {
-            if showReminder {
-                showReminder = false
-            }
-        }
+        .onExitCommand(perform: showSchedule)
         .sheet(isPresented: $showsWorldClocks) {
             WorldClocksManagerView()
                 .environmentObject(worldClockStore)
@@ -68,6 +60,7 @@ struct ContentView: View {
         .sheet(isPresented: $showsEvents) {
             EventsManagerView(onExport: onExport, onRestore: onRestore)
                 .environmentObject(eventStore)
+                .environmentObject(worldClockStore)
         }
         .alert(
             eventStore.inAppAlerts.first?.title ?? "Event",
@@ -94,18 +87,43 @@ struct ContentView: View {
             )
             .ignoresSafeArea()
 
-            VStack(spacing: 0) {
+            VStack(alignment: .trailing, spacing: 16) {
+                displayControls
+
                 HStack(alignment: .top, spacing: 22) {
-                    createTaskPanel
-                        .frame(width: 350)
+                    ScrollView {
+                        createTaskPanel
+                    }
+                    .frame(width: 350)
 
                     taskListPanel
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
-                .padding(.horizontal, 32)
-                .padding(.top, 30)
-                .padding(.bottom, 30)
             }
+            .padding(.horizontal, 32)
+            .padding(.vertical, 30)
+        }
+    }
+
+    private var displayControls: some View {
+        HStack(spacing: 8) {
+            Button {
+                showDisplay(fullScreen: false)
+            } label: {
+                Label("Display", systemImage: "macwindow")
+            }
+            .buttonStyle(.borderedProminent)
+            .keyboardShortcut("d", modifiers: [.command, .shift])
+            .help("Show the reminder in this window (Shift-Command-D)")
+
+            Button {
+                showDisplay(fullScreen: true)
+            } label: {
+                Label("Full Screen", systemImage: "arrow.up.left.and.arrow.down.right")
+            }
+            .buttonStyle(.bordered)
+            .keyboardShortcut("r", modifiers: [.command, .shift])
+            .help("Show the reminder full screen (Shift-Command-R)")
         }
     }
 
@@ -151,6 +169,8 @@ struct ContentView: View {
             }
 
             timeBlockPicker
+
+            ScheduleClockPicker(selection: $clock)
 
             timeRangeEditor
 
@@ -204,14 +224,14 @@ struct ContentView: View {
                     }
                     Spacer()
                     if let activeTask {
-                        Label(activeTask.title, systemImage: "bolt.fill")
+                        Label("\(activeTask.title) · \(activeTask.clockLabel)", systemImage: "bolt.fill")
                             .font(.caption.weight(.semibold))
                             .foregroundColor(.green)
                             .lineLimit(1)
                             .padding(.horizontal, 10)
                             .padding(.vertical, 6)
                             .background(Color.green.opacity(0.10), in: Capsule())
-                            .accessibilityLabel("Active now: \(activeTask.title)")
+                            .accessibilityLabel("Active now: \(activeTask.title), \(activeTask.clockLabel)")
                     }
 
                     Button {
@@ -231,16 +251,6 @@ struct ContentView: View {
                     .buttonStyle(.bordered)
                     .keyboardShortcut("k", modifiers: [.command, .shift])
                     .help("Add, edit, or remove city clocks (Shift-Command-K)")
-
-                    Button {
-                        showReminder = true
-                    } label: {
-                        Label("Open Display", systemImage: "arrow.up.left.and.arrow.down.right")
-                            .fontWeight(.semibold)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .keyboardShortcut("r", modifiers: [.command, .shift])
-                    .help("Open the full-screen reminder (Shift-Command-R)")
                 }
 
                 if let warning = store.storageWarning {
@@ -322,8 +332,8 @@ struct ContentView: View {
 
     private var currentTimeRange: TimeBlockRange {
         TimeBlockRange(
-            startSeconds: TimeUtils.secondsSinceMidnight(for: startTime),
-            endSeconds: TimeUtils.secondsSinceMidnight(for: endTime)
+            startSeconds: TimeUtils.secondsSinceMidnight(for: startTime, calendar: TimeUtils.formCalendar),
+            endSeconds: TimeUtils.secondsSinceMidnight(for: endTime, calendar: TimeUtils.formCalendar)
         )
     }
 
@@ -437,6 +447,8 @@ struct ContentView: View {
                 .labelsHidden()
                 .datePickerStyle(.field)
                 .controlSize(.large)
+                .environment(\.calendar, TimeUtils.formCalendar)
+                .environment(\.timeZone, TimeUtils.formCalendar.timeZone)
                 .accessibilityLabel(title.capitalized)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -507,7 +519,7 @@ struct ContentView: View {
                         Text(selectedImageURL?.deletingPathExtension().lastPathComponent ?? "Current photo")
                             .font(.callout.weight(.medium))
                             .lineLimit(1)
-                        Text("Shown full screen when active")
+                        Text("Shown in the display when active")
                             .font(.caption)
                             .foregroundColor(.secondary)
                     }
@@ -587,7 +599,9 @@ struct ContentView: View {
                 end: endTime,
                 repeatDays: repeatDays,
                 imageFilename: imageFilename,
-                timeBlock: selectedTimeBlock
+                timeBlock: selectedTimeBlock,
+                clock: clock,
+                inputCalendar: TimeUtils.formCalendar
             )
         } else {
             didSave = store.addTask(
@@ -596,7 +610,9 @@ struct ContentView: View {
                 end: endTime,
                 repeatDays: repeatDays,
                 imageFilename: imageFilename,
-                timeBlock: selectedTimeBlock
+                timeBlock: selectedTimeBlock,
+                clock: clock,
+                inputCalendar: TimeUtils.formCalendar
             )
         }
 
@@ -660,8 +676,9 @@ struct ContentView: View {
                     endSeconds: task.endSeconds
                 )
                 ?? .morningWorkBlock
-            startTime = TimeUtils.date(from: task.startSeconds)
-            endTime = TimeUtils.date(from: task.endSeconds)
+            startTime = TimeUtils.date(from: task.startSeconds, calendar: TimeUtils.formCalendar)
+            endTime = TimeUtils.date(from: task.endSeconds, calendar: TimeUtils.formCalendar)
+            clock = task.clock
             repeatDays = Set(task.repeatDays)
             selectedImageURL = nil
             selectedImagePreview = store.image(for: task)
@@ -687,6 +704,7 @@ struct ContentView: View {
         retainedImageFilename = nil
         validationMessage = nil
         if resetTimes {
+            clock = nil
             selectedTimeBlock = .morningWorkBlock
             applyPreset(for: .morningWorkBlock)
         }
@@ -694,8 +712,8 @@ struct ContentView: View {
 
     private func applyPreset(for block: TimeBlock) {
         let range = timeBlockSettings.range(for: block)
-        startTime = TimeUtils.date(from: range.startSeconds, on: startTime)
-        endTime = TimeUtils.date(from: range.endSeconds, on: endTime)
+        startTime = TimeUtils.date(from: range.startSeconds, on: startTime, calendar: TimeUtils.formCalendar)
+        endTime = TimeUtils.date(from: range.endSeconds, on: endTime, calendar: TimeUtils.formCalendar)
     }
 
     private func deleteTask(_ task: TaskItem) {
@@ -707,13 +725,21 @@ struct ContentView: View {
         }
     }
 
+    private func showDisplay(fullScreen: Bool) {
+        showsDisplay = true
+        updateFullScreen(fullScreen)
+    }
+
+    private func showSchedule() {
+        guard showsDisplay else { return }
+        showsDisplay = false
+        updateFullScreen(false)
+    }
+
     private func updateFullScreen(_ shouldEnterFullScreen: Bool) {
         guard let window else { return }
-        if shouldEnterFullScreen, !window.styleMask.contains(.fullScreen) {
-            window.toggleFullScreen(nil)
-        } else if !shouldEnterFullScreen, window.styleMask.contains(.fullScreen) {
-            window.toggleFullScreen(nil)
-        }
+        guard window.styleMask.contains(.fullScreen) != shouldEnterFullScreen else { return }
+        window.toggleFullScreen(nil)
     }
 }
 
@@ -768,7 +794,7 @@ private struct TaskRow: View {
                 }
 
                 HStack(spacing: 12) {
-                    Label(task.scheduleTimeText, systemImage: "clock")
+                    Label("\(task.scheduleTimeText) · \(task.clockLabel)", systemImage: "clock")
                     Label(task.repeatSummary, systemImage: "repeat")
                 }
                 .font(.caption)

@@ -77,6 +77,44 @@ final class TimeUtilsTests: XCTestCase {
         XCTAssertEqual(store.activeTask(at: date(year: 2026, month: 8, day: 25, hour: 1, minute: 30))?.title, "Early task")
     }
 
+    func testOverlappingRemindersUseTheirOwnClockAndStartingWeekday() throws {
+        let iso = ISO8601DateFormatter()
+        let now = try XCTUnwrap(iso.date(from: "2026-12-07T17:00:00Z"))
+        let suite = "ZonedTaskTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = TaskStore(defaults: defaults)
+        let singapore = ScheduleClock(cityName: "Singapore", timeZoneID: "Asia/Singapore")
+        let california = ScheduleClock(cityName: "Los Angeles", timeZoneID: "America/Los_Angeles")
+        let form = TimeUtils.formCalendar
+        XCTAssertTrue(store.addTask(title: "Overnight", start: TimeUtils.date(from: 22 * 3_600, calendar: form),
+                                    end: TimeUtils.date(from: 2 * 3_600, calendar: form), repeatDays: [Weekday.monday.rawValue],
+                                    clock: singapore, inputCalendar: form))
+        XCTAssertTrue(store.addTask(title: "Morning", start: TimeUtils.date(from: 8 * 3_600 + 1_800, calendar: form),
+                                    end: TimeUtils.date(from: 10 * 3_600, calendar: form), repeatDays: [Weekday.monday.rawValue],
+                                    clock: california, inputCalendar: form))
+
+        let reloaded = TaskStore(defaults: defaults)
+        let overnight = try XCTUnwrap(reloaded.tasks.first { $0.title == "Overnight" })
+        XCTAssertEqual(overnight.clockLabel, "Singapore time")
+        XCTAssertEqual(overnight.clockSeconds(at: now), 3_600)
+        XCTAssertTrue(overnight.isActive(at: now), "Tuesday morning in Singapore belongs to Monday's overnight reminder")
+        XCTAssertFalse(overnight.isActive(at: now.addingTimeInterval(86_400)))
+        XCTAssertEqual(reloaded.activeTask(at: now)?.title, "Morning")
+    }
+
+    func testRepeatingReminderKeepsWallTimeAcrossDaylightSaving() throws {
+        let iso = ISO8601DateFormatter()
+        let clock = ScheduleClock(cityName: "New York", timeZoneID: "America/New_York")
+        let task = TaskItem(title: "Daily", startSeconds: 9 * 3_600, endSeconds: 10 * 3_600, clock: clock)
+        let winter = try XCTUnwrap(iso.date(from: "2026-01-05T14:30:00Z"))
+        let summer = try XCTUnwrap(iso.date(from: "2026-07-06T13:30:00Z"))
+        XCTAssertTrue(task.isActive(at: winter))
+        XCTAssertTrue(task.isActive(at: summer))
+        XCTAssertEqual(task.clockSeconds(at: winter), task.clockSeconds(at: summer))
+        XCTAssertFalse(task.isActive(at: summer.addingTimeInterval(3_600)))
+    }
+
     func testTimeStringFormatting() {
         XCTAssertEqual(TimeUtils.timeString(from: 0), "00:00")
         XCTAssertEqual(TimeUtils.timeString(from: 9 * 3600 + 5 * 60), "09:05")
@@ -177,6 +215,8 @@ final class TimeUtilsTests: XCTestCase {
         let task = try JSONDecoder().decode(TaskItem.self, from: Data(json.utf8))
         XCTAssertNil(task.imageFilename)
         XCTAssertNil(task.timeBlock)
+        XCTAssertNil(task.clock)
+        XCTAssertEqual(task.clockLabel, "Local time")
     }
 
     func testTaskPhotoIsPersistedAndRemovedWithTask() throws {

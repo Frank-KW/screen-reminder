@@ -17,6 +17,25 @@ struct WorldClock: Identifiable, Codable, Equatable {
     }
 }
 
+/// A saved schedule owns its clock name and zone so editing the display clocks never moves it.
+struct ScheduleClock: Codable, Hashable {
+    let cityName: String
+    let timeZoneID: String
+
+    static func calendar(for clock: Self?) -> Calendar {
+        var calendar = Calendar.autoupdatingCurrent
+        if let clock, let zone = TimeZone(identifier: clock.timeZoneID) {
+            calendar.timeZone = zone
+        }
+        return calendar
+    }
+
+    static func label(for clock: Self?) -> String {
+        guard let clock, TimeZone(identifier: clock.timeZoneID) != nil else { return "Local time" }
+        return "\(clock.cityName) time"
+    }
+}
+
 /// A city the user can pick, mapped to the time zone it uses.
 struct CitySuggestion: Identifiable, Equatable, Hashable {
     let name: String

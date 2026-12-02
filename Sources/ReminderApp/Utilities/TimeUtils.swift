@@ -3,8 +3,14 @@ import Foundation
 enum TimeUtils {
     static let secondsPerDay = 24 * 60 * 60
 
-    static func secondsSinceMidnight(for date: Date) -> Int {
-        let calendar = Calendar.current
+    // Date pickers carry civil fields in a zone without daylight-saving transitions.
+    static var formCalendar: Calendar {
+        var calendar = Calendar.current
+        calendar.timeZone = .gmt
+        return calendar
+    }
+
+    static func secondsSinceMidnight(for date: Date, calendar: Calendar = .current) -> Int {
         let components = calendar.dateComponents([.hour, .minute, .second], from: date)
         let hour = components.hour ?? 0
         let minute = components.minute ?? 0
@@ -40,9 +46,10 @@ enum TimeUtils {
         startSeconds: Int,
         endSeconds: Int,
         repeatDays: [Int],
-        at date: Date
+        at date: Date,
+        calendar: Calendar = .current
     ) -> Bool {
-        let nowSeconds = secondsSinceMidnight(for: date)
+        let nowSeconds = secondsSinceMidnight(for: date, calendar: calendar)
         guard isActive(startSeconds: startSeconds, endSeconds: endSeconds, nowSeconds: nowSeconds) else {
             return false
         }
@@ -52,7 +59,7 @@ enum TimeUtils {
             return true
         }
 
-        var scheduledDay = weekdayIndex(for: date)
+        var scheduledDay = calendar.component(.weekday, from: date)
         if startSeconds > endSeconds, nowSeconds <= endSeconds {
             scheduledDay = scheduledDay == Weekday.sunday.rawValue
                 ? Weekday.saturday.rawValue
@@ -78,10 +85,6 @@ enum TimeUtils {
             : secondsPerDay - startSeconds + endSeconds
         let elapsed = elapsedSinceStart(startSeconds: startSeconds, nowSeconds: nowSeconds)
         return min(max(Double(elapsed) / Double(duration), 0), 1)
-    }
-
-    static func weekdayIndex(for date: Date) -> Int {
-        Calendar.current.component(.weekday, from: date)
     }
 
     static func timeString(from seconds: Int) -> String {

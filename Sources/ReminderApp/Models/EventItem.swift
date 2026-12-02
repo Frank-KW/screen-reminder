@@ -14,6 +14,7 @@ struct EventItem: Identifiable, Codable, Equatable {
     var alertMinutes: [Int]
     var notes: String
     var createdAt: Date
+    var clock: ScheduleClock?
 
     init(
         id: UUID = UUID(),
@@ -22,7 +23,8 @@ struct EventItem: Identifiable, Codable, Equatable {
         endDate: Date,
         alertMinutes: [Int] = [],
         notes: String = "",
-        createdAt: Date = Date()
+        createdAt: Date = Date(),
+        clock: ScheduleClock? = nil
     ) {
         self.id = id
         self.title = title
@@ -33,6 +35,16 @@ struct EventItem: Identifiable, Codable, Equatable {
         self.alertMinutes = Self.cleanAlerts(alertMinutes)
         self.notes = notes
         self.createdAt = Self.wholeSeconds(createdAt)
+        self.clock = clock
+    }
+
+    var calendar: Calendar { ScheduleClock.calendar(for: clock) }
+
+    var scheduleText: String {
+        let calendar = calendar
+        let day = EventFormat.dayText(startDate, calendar: calendar)
+        let time = EventFormat.timeRangeText(self, calendar: calendar)
+        return "\(day) · \(time) · \(ScheduleClock.label(for: clock))"
     }
 
     private static func wholeSeconds(_ date: Date) -> Date {
@@ -112,12 +124,16 @@ enum EventFormat {
     }
 
     /// "Thu 20 Nov 2026"
-    static func dayText(_ date: Date) -> String {
-        date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).year())
+    static func dayText(_ date: Date, calendar: Calendar = .current) -> String {
+        var style = Date.FormatStyle().weekday(.abbreviated).day().month(.abbreviated).year()
+        style.calendar = calendar
+        style.timeZone = calendar.timeZone
+        return date.formatted(style)
     }
 
     /// "14:00 → 15:00", or "23:00 → 01:00 (+1 day)".
-    static func timeRangeText(_ event: EventItem, calendar: Calendar = .current) -> String {
+    static func timeRangeText(_ event: EventItem, calendar: Calendar? = nil) -> String {
+        let calendar = calendar ?? event.calendar
         let start = timeText(event.startDate, calendar: calendar)
         guard event.endDate > event.startDate else { return start }
         let end = timeText(event.endDate, calendar: calendar)
@@ -131,12 +147,8 @@ enum EventFormat {
 
     /// Joins a calendar day with a clock time. Seconds are dropped.
     static func combine(day: Date, time: Date, calendar: Calendar = .current) -> Date {
-        let dayParts = calendar.dateComponents([.year, .month, .day], from: day)
         let timeParts = calendar.dateComponents([.hour, .minute], from: time)
-        var parts = DateComponents()
-        parts.year = dayParts.year
-        parts.month = dayParts.month
-        parts.day = dayParts.day
+        var parts = calendar.dateComponents([.era, .year, .month, .day], from: day)
         parts.hour = timeParts.hour
         parts.minute = timeParts.minute
         return calendar.date(from: parts) ?? day
@@ -148,6 +160,55 @@ enum EventFormat {
         if sameDay >= start { return sameDay }
         return calendar.date(byAdding: .day, value: 1, to: sameDay) ?? sameDay
     }
+
+    /// Moves the displayed date and time into the form without changing the visible fields.
+    static func formDate(_ date: Date, in calendar: Calendar) -> Date {
+        let parts = calendar.dateComponents([.era, .year, .month, .day, .hour, .minute, .second], from: date)
+        return TimeUtils.formCalendar.date(from: parts) ?? date
+    }
+
+    /// Interpret the form's date and clock fields in the chosen zone.
+    static func schedule(
+        day: Date,
+        startTime: Date,
+        endTime: Date,
+        clock: ScheduleClock?,
+        preserving original: EventItem? = nil
+    ) -> (start: Date, end: Date)? {
+        let form = TimeUtils.formCalendar
+        let calendar = ScheduleClock.calendar(for: clock)
+        let formStart = combine(day: day, time: startTime, calendar: form)
+        let formEnd = endDate(start: formStart, endTime: endTime, calendar: form)
+
+        // Keep existing instants when the displayed fields have not changed. This also
+        // preserves imported spans and events in the second occurrence of a repeated hour.
+        var existingStart: Date?
+        if let original, original.calendar.timeZone == calendar.timeZone,
+           form.isDate(formDate(original.startDate, in: calendar), equalTo: formStart, toGranularity: .minute) {
+            let timeFields: Set<Calendar.Component> = [.hour, .minute]
+            if calendar.dateComponents(timeFields, from: original.endDate) == form.dateComponents(timeFields, from: endTime) {
+                return (original.startDate, original.endDate)
+            }
+            existingStart = original.startDate
+        }
+
+        guard let start = existingStart ?? resolve(formStart, in: calendar) else { return nil }
+        if formStart == formEnd { return (start, start) }
+        guard let end = resolve(formEnd, in: calendar, atOrAfter: start) else { return nil }
+        return (start, end)
+    }
+
+    private static func resolve(_ date: Date, in calendar: Calendar, atOrAfter lowerBound: Date? = nil) -> Date? {
+        let fields: Set<Calendar.Component> = [.era, .year, .month, .day, .hour, .minute]
+        let parts = TimeUtils.formCalendar.dateComponents(fields, from: date)
+        guard let candidate = calendar.date(from: parts),
+              calendar.dateComponents(fields, from: candidate) == parts else { return nil }
+        guard let lowerBound, candidate < lowerBound else { return candidate }
+        guard let later = calendar.date(bySettingHour: parts.hour ?? 0, minute: parts.minute ?? 0,
+                                        second: 0, of: candidate, matchingPolicy: .strict, repeatedTimePolicy: .last),
+              later >= lowerBound, calendar.dateComponents(fields, from: later) == parts else { return nil }
+        return later
+    }
 }
 
 /// One alert that should go off at `fireDate`.
@@ -157,11 +218,24 @@ struct PlannedAlert: Identifiable, Equatable {
     let startDate: Date
     let minutesBefore: Int
     let fireDate: Date
+    let clock: ScheduleClock?
 
     var id: String { "event-\(eventID.uuidString)-\(minutesBefore)" }
 
     var body: String {
-        EventFormat.alertBody(minutesBefore: minutesBefore, start: startDate)
+        let text = EventFormat.alertBody(minutesBefore: minutesBefore, start: startDate,
+                                         calendar: ScheduleClock.calendar(for: clock))
+        return "\(text) · \(ScheduleClock.label(for: clock))"
+    }
+
+    /// Use a fixed zone so changing the Mac's clock can't shift a pending alert.
+    var notificationDateComponents: DateComponents {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = .gmt
+        var parts = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: fireDate)
+        parts.calendar = calendar
+        parts.timeZone = calendar.timeZone
+        return parts
     }
 }
 
@@ -182,7 +256,8 @@ enum EventAlertPlanner {
                     title: event.title,
                     startDate: event.startDate,
                     minutesBefore: minutes,
-                    fireDate: event.alertDate(minutesBefore: minutes)
+                    fireDate: event.alertDate(minutesBefore: minutes),
+                    clock: event.clock
                 )
             }
         }
